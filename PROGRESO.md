@@ -2,8 +2,8 @@
 
 ## Estado
 
-- Módulo en curso: **3. Bloque del codificador**. Listo: máscara causal (`03-codificador/mascara.py`, 6 tests) y multi-head (`03-codificador/multihead.py`, 9 tests). Sigue: positional encoding, layer norm y feed-forward.
-- Última sesión: 11/11/2026
+- Módulo en curso: **3. Bloque del codificador**. Listo: máscara causal (`03-codificador/mascara.py`, 6 tests) multi-head (`03-codificador/multihead.py`, 9 tests) y positional encoding (`03-codificador/posicional.py`, 8 tests). Sigue: layer norm (pre-norm) con conexión residual y feed-forward.
+- Última sesión: 09/12/2026
 
 ## Ya entendido (de la lectura)
 
@@ -39,6 +39,9 @@
 - Multi-head en código: `Q = dividir_cabezas(X @ WQ, h)` → `(h, n, d_head)` con `reshape(n, h, d_head)` + `swapaxes(0, 1)`; `unir_cabezas` es la inversa en orden inverso (swap y después reshape a `(n, h·d_head)`). X **nunca** se parte: cada cabeza ve el token entero; lo que se reparte son las columnas de la proyección (de `Q` en el código, de `WQ_i` en el paper: da lo mismo).
 - Con 3D, `@` multiplica cabeza por cabeza (como un batch). `.transpose()` sin argumentos invierte **todos** los ejes (`(2,3,4)` → `(4,3,2)`); para `Kᵀ` por cabeza va `np.swapaxes(K, -1, -2)`, que sirve en 2D y 3D. Ojo: `swapaxes` recibe números de eje (`-1`), no tamaños (`K.shape[-1]`).
 - Sin máscara alcanza sumar el escalar `0` (broadcasting): `0 if mascara is None else mascara`. Python no tiene `??`; `x is not None` es la forma idiomática.
+- La atención es **equivariante a permutaciones**: si permutás los tokens, la salida sale con la misma permutación. Sin posiciones, una frase es una bolsa de palabras ("el perro es rojo y el gallo es azul" = "el perro es azul y el gallo es rojo" para cada `z`). Aliasing en NumPy: `X[0]` es una *view*; para un swap, `.copy()` o fancy indexing `X[[2, 0, 1]]`, que siempre copia. `X[0], X[2] = X[2], X[0]` **no** sirve con arrays.
+- Positional encoding: `x' = x + PE[pos]`, con `PE[pos, 2k] = sin(pos/10000^(2k/d))` y `PE[pos, 2k+1] = cos(...)`. `k` recorre **pares de columnas**; la frecuencia depende solo de `k` (no de la posición) y baja exponencialmente. Como un reloj: las rápidas distinguen vecinos, las lentas desempatan posiciones lejanas que la rápida confunde por periódica; el par `sin`+`cos` evita la ambigüedad dentro de una vuelta; y todo está acotado en [−1, 1]. `p_i = i` crece sin límite, y normalizar con softmax no sirve: es invariante a sumar una constante (borra la posición) y cualquier "suma 1" pierde información.
+- Vectorizar: `(n, 1) / (d/2,)` → `(n, d/2)` con todos los ángulos, y `PE[:, ::2]` / `PE[:, 1::2]` para pares e impares. 5 s → 28 ms con `(2048, 512)`. `f(*X.shape)` desparrama la tupla como el spread de TS.
 - En `(m×n)·(n×q)` con `bᵀ` de `(q×n)`, `dot` siempre recibe dos vectores de largo `n`, así que `strict=True` solo verifica `n`. `m` y `q` son la cantidad de vueltas de cada `for`, o sea, la shape del resultado `(m×q)`; nunca se comparan entre sí.
 
 ## Dudas abiertas
@@ -54,3 +57,4 @@
 | 03/11/2026 | 2 | Saqué las rutas locales de la historia del repo y copié las notas a `notas/`. Implementé `softmax` estable (8 tests, sin warnings) y `puntajes` + `atencion`, que reproducen `z1 = [0,27 1,46 1,46 0,54]` de la sección 6. Módulo 2 cerrado. | Módulo 3: máscara, multi-head (y `K.T` con batch). |
 | 04/11/2026 | 3 | Terminé el curso *How Transformer LLMs Work* (DeepLearning.AI): notas reescritas en `notas/how-transformer-llms-work.md`. `pyproject.toml` con `pythonpath` para importar `02-numpy`. Implementé `mascara_causal` y `atencion_enmascarada`: pasan los 6 tests. | Pregunta pendiente: ¿cada token tiene su propio `WQ`? Repasar cabezas. Después, multi-head. |
 | 10–11/11/2026 | 3 | Repasé `WQ` (compartida por todos los tokens; cada columna es una "receta") y por qué hay varias cabezas (ejemplos en las notas §6 y §7). `puntajes` ahora anda con 3D (`swapaxes(K, -1, -2)`). Implementé `dividir_cabezas`, `unir_cabezas` y `multihead`: 44 tests en verde. | Módulo 3: positional encoding, layer norm (pre-norm) y feed-forward. |
+| 09/12/2026 | 3 | Experimento: permutar `X` solo permuta la salida de `multihead` (tras arreglar un swap con views). Positional encoding sinusoidal, primero con `for` y después vectorizado: 52 tests en verde. | Módulo 3: layer norm (pre-norm) + residual y feed-forward. |
