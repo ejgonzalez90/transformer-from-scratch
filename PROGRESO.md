@@ -2,7 +2,7 @@
 
 ## Estado
 
-- Módulo en curso: **3. Bloque del codificador**. Listo: máscara causal (`03-codificador/mascara.py`, 6 tests) multi-head (`03-codificador/multihead.py`, 9 tests) positional encoding (`03-codificador/posicional.py`, 8 tests) y layer norm + residual pre-norm (`03-codificador/normalizacion.py`, 8 tests). Sigue: feed-forward y armar el bloque completo.
+- Módulo en curso: **3. Bloque del codificador**. Listo: máscara causal (`03-codificador/mascara.py`, 6 tests) multi-head (`03-codificador/multihead.py`, 9 tests) positional encoding (`03-codificador/posicional.py`, 8 tests) layer norm + residual pre-norm (`03-codificador/normalizacion.py`, 8 tests) y feed-forward (`03-codificador/feedforward.py`, 8 tests). Sigue: armar el bloque completo del codificador.
 - Última sesión: 10/12/2026
 
 ## Ya entendido (de la lectura)
@@ -44,6 +44,7 @@
 - Vectorizar: `(n, 1) / (d/2,)` → `(n, d/2)` con todos los ángulos, y `PE[:, ::2]` / `PE[:, 1::2]` para pares e impares. 5 s → 28 ms con `(2048, 512)`. `f(*X.shape)` desparrama la tupla como el spread de TS.
 - Conexión residual `x + f(x)`: `z` es un promedio de los `v` de otros tokens (`z_rojo ≈ v_perro`), así que sin residual se pierde "qué token era y en qué posición". Cada capa **agrega** contexto, no lo reemplaza. Cada uno de los 6 bloques tiene sus propias W. (La otra razón, el atajo para el gradiente, va en el módulo 4.) La salida de `multihead` **no** suma 1: el softmax es solo de la matriz de pesos.
 - Layer norm, por fila: `γ·(x − μ)/√(σ² + ε) + β`. Ignora sumar **y** multiplicar por una constante (`[1,2,3]`, `[11,12,13]` y `[1000,2000,3000]` dan `[−1,22, 0, 1,22]`); el softmax solo ignora sumar. Media (no mediana, no máximo: dependen de un valor). `ε` evita `0/0` en filas constantes, pero con varianzas chicas corre un poco el desvío. `γ` y `β` se aprenden y devuelven la escala. `keepdims=True` en vez de `reshape` sirve para 1D, 2D y 3D. Pre-norm: `x + f(LN(x))`; `f` se pasa como función (`Callable`, como `Func<T,R>`).
+- Feed-forward: `ReLU(x·W1 + b1)·W2 + b2`, expande a `d_ff = 4·d_model` y vuelve. Sin ReLU, `W1·W2` es una sola matriz `(d×d)`: apilar capas lineales no suma nada, porque una matriz no puede expresar un "si". Vocabulario: `W1` = pesos (cada columna, una neurona/detector), ReLU = función de activación (fija), `ReLU(x·W1 + b1)` = activaciones; `b1` corre el umbral de cada neurona. La ReLU va sobre la capa oculta, no sobre el embedding. La FFN procesa cada token por separado (la atención mezcla; la FFN "piensa"). `np.maximum` compara elemento a elemento; `np.max` reduce.
 - En `(m×n)·(n×q)` con `bᵀ` de `(q×n)`, `dot` siempre recibe dos vectores de largo `n`, así que `strict=True` solo verifica `n`. `m` y `q` son la cantidad de vueltas de cada `for`, o sea, la shape del resultado `(m×q)`; nunca se comparan entre sí.
 
 ## Dudas abiertas
@@ -60,4 +61,5 @@
 | 04/11/2026 | 3 | Terminé el curso *How Transformer LLMs Work* (DeepLearning.AI): notas reescritas en `notas/how-transformer-llms-work.md`. `pyproject.toml` con `pythonpath` para importar `02-numpy`. Implementé `mascara_causal` y `atencion_enmascarada`: pasan los 6 tests. | Pregunta pendiente: ¿cada token tiene su propio `WQ`? Repasar cabezas. Después, multi-head. |
 | 10–11/11/2026 | 3 | Repasé `WQ` (compartida por todos los tokens; cada columna es una "receta") y por qué hay varias cabezas (ejemplos en las notas §6 y §7). `puntajes` ahora anda con 3D (`swapaxes(K, -1, -2)`). Implementé `dividir_cabezas`, `unir_cabezas` y `multihead`: 44 tests en verde. | Módulo 3: positional encoding, layer norm (pre-norm) y feed-forward. |
 | 09/12/2026 | 3 | Experimento: permutar `X` solo permuta la salida de `multihead` (tras arreglar un swap con views). Positional encoding sinusoidal, primero con `for` y después vectorizado: 52 tests en verde. | Módulo 3: layer norm (pre-norm) + residual y feed-forward. |
-| 10/12/2026 | 3 | Residual (por qué `x + f(x)`) y layer norm: `layer_norm` y `subcapa_residual` (pre-norm), con `keepdims` para cualquier cantidad de ejes. 60 tests en verde. | Módulo 3: feed-forward y el bloque del codificador completo. |
+| 10/12/2026 | 3 | Residual (por qué `x + f(x)`) y layer norm: `layer_norm` y `subcapa_residual` (pre-norm), con `keepdims` para cualquier cantidad de ejes. 60 tests en verde. | — |
+| 10/12/2026 | 3 | Feed-forward con ReLU y sesgos (por qué hace falta la no linealidad). 68 tests en verde. | Módulo 3: armar el bloque del codificador (pasar `multihead` como `f` con una lambda/closure). |
